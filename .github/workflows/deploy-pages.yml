@@ -1,0 +1,61 @@
+name: Publish Web Dashers Offline
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download and extract the offline ZIP
+        env:
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          ZIP_NAME="WebDashers_Offline_from_Official_ZIP.zip"
+          ZIP_PATH="${RUNNER_TEMP}/${ZIP_NAME}"
+          EXTRACT_DIR="${RUNNER_TEMP}/extracted"
+          PUBLIC_DIR="${GITHUB_WORKSPACE}/public"
+          ASSET_URL="https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}/${ZIP_NAME}"
+
+          curl --fail --location --retry 4 --retry-delay 2 --output "${ZIP_PATH}" "${ASSET_URL}"
+          mkdir -p "${EXTRACT_DIR}" "${PUBLIC_DIR}"
+          unzip -q "${ZIP_PATH}" -d "${EXTRACT_DIR}"
+
+          SOURCE_DIR="${EXTRACT_DIR}/web-dashers.github.io-main"
+          test -f "${SOURCE_DIR}/index.html"
+          test -f "${SOURCE_DIR}/service-worker.js"
+          test -f "${SOURCE_DIR}/offline-assets.json"
+          test -f "${SOURCE_DIR}/offline-check.html"
+          test -f "${SOURCE_DIR}/manifest.webmanifest"
+
+          cp -a "${SOURCE_DIR}/." "${PUBLIC_DIR}/"
+          touch "${PUBLIC_DIR}/.nojekyll"
+          test -f "${PUBLIC_DIR}/index.html"
+          echo "Offline website extracted and ready for GitHub Pages."
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
